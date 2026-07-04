@@ -76,6 +76,29 @@ type (
 		RetryPolicy *RetryPolicy
 	}
 
+	// AsyncCompletionTaskTokenPersister persists the information required to complete
+	// an activity asynchronously after the activity enters the pending state.
+	AsyncCompletionTaskTokenPersister func(ctx context.Context, info ActivityInfo) error
+
+	// AsyncCompletionRegisterOptions configures async activity completion registration.
+	//
+	// Exposed as: [go.temporal.io/sdk/activity.AsyncCompletionRegisterOptions]
+	AsyncCompletionRegisterOptions struct {
+		// PersistTaskToken is invoked before the registered activity function runs.
+		// It must persist whatever is needed for external completion. Prefer storing
+		// ActivityID and WorkflowExecution identifiers over the binary TaskToken when
+		// possible, since TaskToken changes across retries.
+		//
+		// If PersistTaskToken returns an error, the activity task fails immediately and
+		// can be retried according to the activity RetryPolicy. The activity function is
+		// not invoked in that case.
+		PersistTaskToken AsyncCompletionTaskTokenPersister
+
+		// PersistTimeout limits how long PersistTaskToken may run. When zero, it is
+		// bounded only by the activity context deadline.
+		PersistTimeout time.Duration
+	}
+
 	// RegisterActivityOptions consists of options for registering an activity.
 	//
 	// Exposed as: [go.temporal.io/sdk/activity.RegisterOptions]
@@ -95,6 +118,10 @@ type (
 		// When registering a struct with activities, skip functions that are not valid activities. If false,
 		// registration panics.
 		SkipInvalidStructFunctions bool
+
+		// AsyncCompletion configures a dedicated task-token persistence step that runs
+		// before the activity function for async completion activities.
+		AsyncCompletion *AsyncCompletionRegisterOptions
 	}
 
 	// ActivityOptions stores all activity-specific parameters that will be stored inside of a context.

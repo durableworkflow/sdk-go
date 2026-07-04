@@ -19,6 +19,12 @@ to docs, or any other relevant information.
 
 ## [Unreleased]
 
+### Added
+
+- Async activity completion registration option `RegisterOptions.AsyncCompletion` to run a dedicated
+  `PersistTaskToken` function before the activity body. Persist failures fail the activity task immediately for
+  retry; persist success proceeds to the activity function which should return `activity.ErrResultPending`.
+
 ### Fixed
 
 - Respect SDK flags already recorded in workflow history even when `GetSystemInfo` does not report
