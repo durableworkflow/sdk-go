@@ -20,6 +20,15 @@ type (
 
 	// DynamicRegisterOptions consists of options for registering a dynamic activity.
 	DynamicRegisterOptions = internal.DynamicRegisterActivityOptions
+
+	// TaskTokenPersister persists the information required to complete an activity
+	// asynchronously.
+	//
+	// Exposed as: [go.temporal.io/sdk/activity.TaskTokenPersister]
+	TaskTokenPersister = internal.AsyncCompletionTaskTokenPersister
+
+	// AsyncCompletionRegisterOptions configures async activity completion registration.
+	AsyncCompletionRegisterOptions = internal.AsyncCompletionRegisterOptions
 )
 
 // ErrResultPending is returned from activity's implementation to indicate the activity is not completed when the

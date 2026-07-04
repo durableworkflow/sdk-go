@@ -654,6 +654,7 @@ type registry struct {
 	workflowAliasMap              map[string]string
 	workflowVersioningBehaviorMap map[string]VersioningBehavior
 	activityFuncMap               map[string]activity
+	activityAsyncCompletionOpts   map[string]*AsyncCompletionRegisterOptions
 	activityAliasMap              map[string]string
 	dynamicWorkflow               interface{}
 	dynamicWorkflowOptions        DynamicRegisterWorkflowOptions
@@ -762,6 +763,7 @@ func (r *registry) RegisterActivityWithOptions(
 			panic(temporalPrefixError)
 		}
 		r.addActivityWithLock(options.Name, a)
+		r.registerAsyncCompletionOptions(options.Name, options.AsyncCompletion)
 		return
 	}
 	// Validate that it is a function
@@ -796,6 +798,7 @@ func (r *registry) RegisterActivityWithOptions(
 		}
 	}
 	r.activityFuncMap[registerName] = &activityExecutor{name: registerName, fn: af}
+	r.registerAsyncCompletionOptionsLocked(registerName, options.AsyncCompletion)
 	if len(alias) > 0 && r.activityAliasMap != nil {
 		r.activityAliasMap[fnName] = alias
 	}
@@ -830,6 +833,7 @@ func (r *registry) registerActivityStructWithOptions(aStruct interface{}, option
 			}
 		}
 		r.activityFuncMap[registerName] = &activityExecutor{name: registerName, fn: methodValue.Interface()}
+		r.registerAsyncCompletionOptionsLocked(registerName, options.AsyncCompletion)
 		count++
 	}
 	if count == 0 {
@@ -913,6 +917,38 @@ func (r *registry) addActivityWithLock(fnName string, a activity) {
 	r.Lock()
 	defer r.Unlock()
 	r.activityFuncMap[fnName] = a
+}
+
+func (r *registry) registerAsyncCompletionOptions(name string, options *AsyncCompletionRegisterOptions) {
+	if options == nil {
+		return
+	}
+	if options.PersistTaskToken == nil {
+		panic("AsyncCompletion.PersistTaskToken is required when AsyncCompletion is set")
+	}
+	r.Lock()
+	defer r.Unlock()
+	r.registerAsyncCompletionOptionsLocked(name, options)
+}
+
+func (r *registry) registerAsyncCompletionOptionsLocked(name string, options *AsyncCompletionRegisterOptions) {
+	if options == nil {
+		return
+	}
+	if options.PersistTaskToken == nil {
+		panic("AsyncCompletion.PersistTaskToken is required when AsyncCompletion is set")
+	}
+	r.activityAsyncCompletionOpts[name] = options
+}
+
+func (r *registry) GetActivityAsyncCompletionOptions(name string) *AsyncCompletionRegisterOptions {
+	r.Lock()
+	defer r.Unlock()
+	opts, ok := r.activityAsyncCompletionOpts[name]
+	if !ok {
+		return nil
+	}
+	return opts
 }
 
 func (r *registry) GetActivity(fnName string) (activity, bool) {
@@ -1082,8 +1118,9 @@ func newRegistryWithOptions(options registryOptions) *registry {
 	r := &registry{
 		workflowFuncMap:               make(map[string]interface{}),
 		workflowVersioningBehaviorMap: make(map[string]VersioningBehavior),
-		activityFuncMap:               make(map[string]activity),
-		nexusServices:                 make(map[string]*nexus.Service),
+		activityFuncMap:             make(map[string]activity),
+		activityAsyncCompletionOpts: make(map[string]*AsyncCompletionRegisterOptions),
+		nexusServices:               make(map[string]*nexus.Service),
 	}
 	if !options.disableAliasing {
 		r.workflowAliasMap = make(map[string]string)

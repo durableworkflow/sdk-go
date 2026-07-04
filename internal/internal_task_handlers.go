@@ -2458,6 +2458,27 @@ func (ath *activityTaskHandlerImpl) Execute(taskQueue string, t *workflowservice
 	ctx, dlCancelFunc := context.WithDeadline(ctx, info.deadline)
 	defer dlCancelFunc()
 
+	if asyncOpts := ath.registry.GetActivityAsyncCompletionOptions(activityType); asyncOpts != nil {
+		persistCtx := ctx
+		if asyncOpts.PersistTimeout > 0 {
+			var persistCancel context.CancelFunc
+			persistCtx, persistCancel = context.WithTimeout(ctx, asyncOpts.PersistTimeout)
+			defer persistCancel()
+		}
+		activityInfo := getActivityOutboundInterceptor(ctx).GetInfo(ctx)
+		if persistErr := asyncOpts.PersistTaskToken(persistCtx, activityInfo); persistErr != nil {
+			ath.logger.Error("Async activity completion token persist error.",
+				tagWorkflowID, t.WorkflowExecution.GetWorkflowId(),
+				tagRunID, t.WorkflowExecution.GetRunId(),
+				tagActivityType, activityType,
+				tagAttempt, t.Attempt,
+				tagError, persistErr,
+			)
+			return convertActivityResultToRespondRequest(ath.identity, t.TaskToken, nil, persistErr,
+				dataConverter, failureConverter, ath.namespace, false, ath.versionStamp, ath.deployment, ath.workerDeploymentOptions), nil
+		}
+	}
+
 	output, err := activityImplementation.Execute(ctx, t.Input)
 	// Check if context canceled at a higher level before we cancel it ourselves
 

@@ -133,6 +133,22 @@ waiting for that outside callback:
 	// return from Activity function indicating the Temporal should wait for an async completion message
 	return "", activity.ErrResultPending
 
+Alternatively, register a dedicated token persistence function with
+RegisterOptions.AsyncCompletion. The SDK runs PersistTaskToken before the
+activity function. If persistence fails, the activity task fails immediately
+and can be retried according to the activity RetryPolicy. If persistence
+succeeds, the activity function runs and should return activity.ErrResultPending.
+
+	worker.RegisterActivityWithOptions(myAsyncActivity, activity.RegisterOptions{
+		Name: "MyAsyncActivity",
+		AsyncCompletion: &activity.AsyncCompletionRegisterOptions{
+			PersistTaskToken: func(ctx context.Context, info activity.Info) error {
+				return saveTaskToken(ctx, info.TaskToken, info.ActivityID, info.WorkflowExecution)
+			},
+			PersistTimeout: 10 * time.Second,
+		},
+	})
+
 The second part is then for the external service to call the Temporal service to complete the Activity. To complete the
 Activity successfully you would do the following:
 
